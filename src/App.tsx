@@ -110,18 +110,6 @@ export default function App() {
     };
   }, []);
 
-  // Register service worker for offline PWA functionality
-  useEffect(() => {
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker
-          .register('/sw.js')
-          .then(() => console.log('GameVerse Service Worker registered'))
-          .catch((err) => console.log('SW registration error:', err));
-      });
-    }
-  }, []);
-
   // Synchronize audio engine with user settings
   useEffect(() => {
     sound.setEnabled(settings.soundEnabled);

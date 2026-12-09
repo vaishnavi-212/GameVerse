@@ -5,6 +5,7 @@ import { storage } from './utils/storage';
 import { sound } from './utils/audio';
 import { Home } from './components/Home';
 import { GameInstructions } from './components/common/GameInstructions';
+import { GameSessionContext } from './components/common/GameSessionContext';
 import { endGameSession, initializeAnonymousTracking, startGameSession, subscribeToSyncState, touchAppSession, type SyncState } from './utils/analytics';
 
 const GAME_THEME_COLORS: Record<string, { primary: string; secondary: string; accent: string }> = {
@@ -76,6 +77,17 @@ export default function App() {
   });
   const activeCloudSession = useRef<{ id: string; startedAtMs: number; ended: boolean } | null>(null);
 
+  // Starts an anonymous cloud session for one round of a game.
+  const beginCloudSession = useCallback((gameTitle: string) => {
+    const session = { id: '', startedAtMs: Date.now(), ended: false };
+    activeCloudSession.current = session;
+    void startGameSession(gameTitle).then((id) => {
+      session.id = id;
+      // The round may already have finished while the ID was resolving.
+      if (session.ended) void endGameSession(id, session.startedAtMs);
+    });
+  }, []);
+
   // Anonymous, privacy-preserving usage tracking. Personal game data remains local.
   useEffect(() => {
     const cleanupTracking = initializeAnonymousTracking();
@@ -120,13 +132,7 @@ export default function App() {
     storage.recordGamePlay(game.id);
     setStats(storage.getStats());
 
-    const startedAtMs = Date.now();
-    activeCloudSession.current = { id: '', startedAtMs, ended: false };
-    void startGameSession(game.title).then((id) => {
-      if (activeCloudSession.current && activeCloudSession.current.startedAtMs === startedAtMs) {
-        activeCloudSession.current.id = id;
-      }
-    });
+    beginCloudSession(game.title);
 
     setActiveGame(game);
     void touchAppSession();
@@ -137,18 +143,19 @@ export default function App() {
     const session = activeCloudSession.current;
     if (!session || session.ended) return;
     session.ended = true;
-    if (session.id) {
-      void endGameSession(session.id, session.startedAtMs);
-    } else {
-      // The ID is normally available immediately; wait a moment if startup is still resolving.
-      window.setTimeout(() => {
-        const current = activeCloudSession.current;
-        if (current?.id && current.ended) {
-          void endGameSession(current.id, current.startedAtMs);
-        }
-      }, 250);
-    }
+    // If the ID is still resolving, beginCloudSession ends the session once it arrives.
+    if (session.id) void endGameSession(session.id, session.startedAtMs);
   }, []);
+
+  // A new round after game over counts as a new cloud session. Restarting mid-round
+  // keeps the current session, since the player never left that sitting.
+  const handleRestart = useCallback(() => {
+    if (!activeGame || !activeCloudSession.current?.ended) return;
+    beginCloudSession(activeGame.title);
+    void touchAppSession();
+  }, [activeGame, beginCloudSession]);
+
+  const gameSessionContext = React.useMemo(() => ({ onRestart: handleRestart }), [handleRestart]);
 
   const handleBackToHome = () => {
     finishActiveCloudSession();
@@ -194,7 +201,7 @@ export default function App() {
       finishActiveCloudSession();
       void touchAppSession();
     },
-    [activeGame]
+    [activeGame, finishActiveCloudSession]
   );
 
   // Render individual active game
@@ -271,12 +278,12 @@ export default function App() {
     <div className={activeGame ? "gameverse-game-root" : "gameverse-root"} style={activeGame ? ({ '--game-primary': (GAME_THEME_COLORS[activeGame.id] || {primary:'#FF4F8B'}).primary, '--game-secondary': (GAME_THEME_COLORS[activeGame.id] || {secondary:'#67D8FF'}).secondary, '--game-accent': (GAME_THEME_COLORS[activeGame.id] || {accent:'#FFE45C'}).accent } as React.CSSProperties) : undefined}>
       {/* Sync, offline queue and activity tracking continue silently in the background. */}
       {activeGame ? (
-        <>
+        <GameSessionContext.Provider value={gameSessionContext}>
           <Suspense fallback={<div className="flex flex-col min-h-screen gv-game-shell" aria-busy="true" />}>
             {renderGameContent()}
           </Suspense>
           <GameInstructions gameId={activeGame.id} gameName={activeGame.name} />
-        </>
+        </GameSessionContext.Provider>
       ) : (
         <Home
           games={GAMES_LIST}

@@ -70,7 +70,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
         <div className="gv-game-header-utility">
           <div className="gv-game-header-scores flex items-center gap-2 sm:gap-3">
             {score !== undefined && (
-              <div className="py-1.5 px-3 sm:px-4 rounded-2xl gv-score-box text-center">
+              <div className="py-1.5 px-3 sm:px-4 rounded-2xl gv-score-box text-center" aria-live="polite" aria-atomic="true">
                 <span className="text-[9px] text-white/40 block font-bold leading-none mb-0.5 tracking-wider uppercase font-mono">
                   SCORE
                 </span>
@@ -78,7 +78,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
               </div>
             )}
             {highScore !== undefined && (
-              <div className="hidden xs:block py-1.5 px-3 sm:px-4 rounded-2xl gv-score-box gv-best-box text-center">
+              <div className="hidden xs:block py-1.5 px-3 sm:px-4 rounded-2xl gv-score-box gv-best-box text-center" aria-live="polite" aria-atomic="true">
                 <span className="text-[9px] gv-accent-text flex items-center justify-center gap-0.5 font-bold leading-none mb-0.5 tracking-wider uppercase font-mono">
                   <Star className="w-2.5 h-2.5 fill-amber-400 gv-accent-text" /> BEST
                 </span>

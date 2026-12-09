@@ -1,10 +1,12 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, Suspense } from 'react';
 import { GameItem, UserStats, AppSettings } from './types';
 import { GAMES_LIST } from './data/gamesList';
 import { storage } from './utils/storage';
 import { sound } from './utils/audio';
 import { Home } from './components/Home';
 import { GameInstructions } from './components/common/GameInstructions';
+import { GameSessionContext } from './components/common/GameSessionContext';
+import { GameRenderer } from './components/GameRenderer';
 import { endGameSession, initializeAnonymousTracking, startGameSession, subscribeToSyncState, touchAppSession, type SyncState } from './utils/analytics';
 
 const GAME_THEME_COLORS: Record<string, { primary: string; secondary: string; accent: string }> = {
@@ -20,28 +22,6 @@ const GAME_THEME_COLORS: Record<string, { primary: string; secondary: string; ac
   'bubble-shooter':{primary:'#FF70A5',secondary:'#6FCFFF',accent:'#FFE05B'}, 'target-hitter':{primary:'#FF785E',secondary:'#6D82FF',accent:'#FFD957'}
 };
 
-// Game Components
-import { SnakeGame } from './components/games/SnakeGame';
-import { Game2048 } from './components/games/Game2048';
-import { TicTacToeGame } from './components/games/TicTacToeGame';
-import { ConnectFourGame } from './components/games/ConnectFourGame';
-import { ChessGame } from './components/games/ChessGame';
-import { CheckersGame } from './components/games/CheckersGame';
-import { MemoryMatchGame } from './components/games/MemoryMatchGame';
-import { WhackAMoleGame } from './components/games/WhackAMoleGame';
-import { WordGuessGame } from './components/games/WordGuessGame';
-import { HangmanGame } from './components/games/HangmanGame';
-import { SudokuGame } from './components/games/SudokuGame';
-import { RockPaperScissorsGame } from './components/games/RockPaperScissorsGame';
-import { NumberGuessGame } from './components/games/NumberGuessGame';
-import { LudoGame } from './components/games/LudoGame';
-import { SnakesAndLaddersGame } from './components/games/SnakesAndLaddersGame';
-import { TriviaQuizGame } from './components/games/TriviaQuizGame';
-import { TypingTestGame } from './components/games/TypingTestGame';
-import { ReactionTimeGame } from './components/games/ReactionTimeGame';
-import { BubbleShooterGame } from './components/games/BubbleShooterGame';
-import { ArcheryTargetGame } from './components/games/ArcheryTargetGame';
-
 export default function App() {
   const [activeGame, setActiveGame] = useState<GameItem | null>(null);
   const [stats, setStats] = useState<UserStats>(() => storage.getStats());
@@ -54,6 +34,17 @@ export default function App() {
     configured: true,
   });
   const activeCloudSession = useRef<{ id: string; startedAtMs: number; ended: boolean } | null>(null);
+
+  // Starts an anonymous cloud session for one round of a game.
+  const beginCloudSession = useCallback((gameTitle: string) => {
+    const session = { id: '', startedAtMs: Date.now(), ended: false };
+    activeCloudSession.current = session;
+    void startGameSession(gameTitle).then((id) => {
+      session.id = id;
+      // The round may already have finished while the ID was resolving.
+      if (session.ended) void endGameSession(id, session.startedAtMs);
+    });
+  }, []);
 
   // Anonymous, privacy-preserving usage tracking. Personal game data remains local.
   useEffect(() => {
@@ -77,18 +68,6 @@ export default function App() {
     };
   }, []);
 
-  // Register service worker for offline PWA functionality
-  useEffect(() => {
-    if ('serviceWorker' in navigator) {
-      window.addEventListener('load', () => {
-        navigator.serviceWorker
-          .register('/sw.js')
-          .then(() => console.log('GameVerse Service Worker registered'))
-          .catch((err) => console.log('SW registration error:', err));
-      });
-    }
-  }, []);
-
   // Synchronize audio engine with user settings
   useEffect(() => {
     sound.setEnabled(settings.soundEnabled);
@@ -99,13 +78,7 @@ export default function App() {
     storage.recordGamePlay(game.id);
     setStats(storage.getStats());
 
-    const startedAtMs = Date.now();
-    activeCloudSession.current = { id: '', startedAtMs, ended: false };
-    void startGameSession(game.title).then((id) => {
-      if (activeCloudSession.current && activeCloudSession.current.startedAtMs === startedAtMs) {
-        activeCloudSession.current.id = id;
-      }
-    });
+    beginCloudSession(game.title);
 
     setActiveGame(game);
     void touchAppSession();
@@ -116,18 +89,19 @@ export default function App() {
     const session = activeCloudSession.current;
     if (!session || session.ended) return;
     session.ended = true;
-    if (session.id) {
-      void endGameSession(session.id, session.startedAtMs);
-    } else {
-      // The ID is normally available immediately; wait a moment if startup is still resolving.
-      window.setTimeout(() => {
-        const current = activeCloudSession.current;
-        if (current?.id && current.ended) {
-          void endGameSession(current.id, current.startedAtMs);
-        }
-      }, 250);
-    }
+    // If the ID is still resolving, beginCloudSession ends the session once it arrives.
+    if (session.id) void endGameSession(session.id, session.startedAtMs);
   }, []);
+
+  // A new round after game over counts as a new cloud session. Restarting mid-round
+  // keeps the current session, since the player never left that sitting.
+  const handleRestart = useCallback(() => {
+    if (!activeGame || !activeCloudSession.current?.ended) return;
+    beginCloudSession(activeGame.title);
+    void touchAppSession();
+  }, [activeGame, beginCloudSession]);
+
+  const gameSessionContext = React.useMemo(() => ({ onRestart: handleRestart }), [handleRestart]);
 
   const handleBackToHome = () => {
     finishActiveCloudSession();
@@ -173,7 +147,7 @@ export default function App() {
       finishActiveCloudSession();
       void touchAppSession();
     },
-    [activeGame]
+    [activeGame, finishActiveCloudSession]
   );
 
   // Render individual active game
@@ -181,79 +155,28 @@ export default function App() {
     if (!activeGame) return null;
 
     const highScore = stats.highScores[activeGame.id] || 0;
-    const commonProps = {
-      game: activeGame,
-      highScore,
-      onGameOver: handleGameOver,
-      onBack: handleBackToHome,
-      soundEnabled: settings.soundEnabled,
-      onToggleSound: handleToggleSound,
-    };
-
-    switch (activeGame.id) {
-      case 'snake':
-        return <SnakeGame {...commonProps} />;
-      case 'game-2048':
-        return <Game2048 {...commonProps} />;
-      case 'tictactoe':
-        return <TicTacToeGame {...commonProps} />;
-      case 'connect-four':
-        return <ConnectFourGame {...commonProps} />;
-      case 'chess':
-        return <ChessGame {...commonProps} />;
-      case 'checkers':
-        return <CheckersGame {...commonProps} />;
-      case 'memory-match':
-        return <MemoryMatchGame {...commonProps} />;
-      case 'whack-a-mole':
-        return <WhackAMoleGame {...commonProps} />;
-      case 'word-guess':
-        return <WordGuessGame {...commonProps} />;
-      case 'hangman':
-        return <HangmanGame {...commonProps} />;
-      case 'sudoku':
-        return <SudokuGame {...commonProps} />;
-      case 'rock-paper-scissors':
-        return <RockPaperScissorsGame {...commonProps} />;
-      case 'number-guess':
-        return <NumberGuessGame {...commonProps} />;
-      case 'ludo':
-        return <LudoGame {...commonProps} />;
-      case 'snakes-and-ladders':
-        return <SnakesAndLaddersGame {...commonProps} />;
-      case 'trivia-quiz':
-        return <TriviaQuizGame {...commonProps} />;
-      case 'typing-test':
-        return <TypingTestGame {...commonProps} />;
-      case 'reaction-time':
-        return <ReactionTimeGame {...commonProps} />;
-      case 'bubble-shooter':
-        return <BubbleShooterGame {...commonProps} />;
-      case 'target-hitter':
-        return <ArcheryTargetGame {...commonProps} />;
-      default:
-        return (
-          <div className="flex flex-col items-center justify-center min-h-[60vh] gap-4">
-            <h2 className="text-xl font-bold text-white">Game Not Found</h2>
-            <button
-              onClick={handleBackToHome}
-              className="px-4 py-2 bg-indigo-600 text-white rounded-xl font-semibold"
-            >
-              Return Home
-            </button>
-          </div>
-        );
-    }
+    return (
+      <GameRenderer
+        game={activeGame}
+        highScore={highScore}
+        onGameOver={handleGameOver}
+        onBack={handleBackToHome}
+        soundEnabled={settings.soundEnabled}
+        onToggleSound={handleToggleSound}
+      />
+    );
   };
 
   return (
     <div className={activeGame ? "gameverse-game-root" : "gameverse-root"} style={activeGame ? ({ '--game-primary': (GAME_THEME_COLORS[activeGame.id] || {primary:'#FF4F8B'}).primary, '--game-secondary': (GAME_THEME_COLORS[activeGame.id] || {secondary:'#67D8FF'}).secondary, '--game-accent': (GAME_THEME_COLORS[activeGame.id] || {accent:'#FFE45C'}).accent } as React.CSSProperties) : undefined}>
       {/* Sync, offline queue and activity tracking continue silently in the background. */}
       {activeGame ? (
-        <>
-          {renderGameContent()}
+        <GameSessionContext.Provider value={gameSessionContext}>
+          <Suspense fallback={<div className="flex flex-col min-h-screen gv-game-shell" aria-busy="true" />}>
+            {renderGameContent()}
+          </Suspense>
           <GameInstructions gameId={activeGame.id} gameName={activeGame.name} />
-        </>
+        </GameSessionContext.Provider>
       ) : (
         <Home
           games={GAMES_LIST}

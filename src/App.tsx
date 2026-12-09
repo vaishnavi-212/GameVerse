@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, useRef } from 'react';
+import React, { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { GameItem, UserStats, AppSettings } from './types';
 import { GAMES_LIST } from './data/gamesList';
 import { storage } from './utils/storage';
@@ -20,27 +20,48 @@ const GAME_THEME_COLORS: Record<string, { primary: string; secondary: string; ac
   'bubble-shooter':{primary:'#FF70A5',secondary:'#6FCFFF',accent:'#FFE05B'}, 'target-hitter':{primary:'#FF785E',secondary:'#6D82FF',accent:'#FFD957'}
 };
 
-// Game Components
-import { SnakeGame } from './components/games/SnakeGame';
-import { Game2048 } from './components/games/Game2048';
-import { TicTacToeGame } from './components/games/TicTacToeGame';
-import { ConnectFourGame } from './components/games/ConnectFourGame';
-import { ChessGame } from './components/games/ChessGame';
-import { CheckersGame } from './components/games/CheckersGame';
-import { MemoryMatchGame } from './components/games/MemoryMatchGame';
-import { WhackAMoleGame } from './components/games/WhackAMoleGame';
-import { WordGuessGame } from './components/games/WordGuessGame';
-import { HangmanGame } from './components/games/HangmanGame';
-import { SudokuGame } from './components/games/SudokuGame';
-import { RockPaperScissorsGame } from './components/games/RockPaperScissorsGame';
-import { NumberGuessGame } from './components/games/NumberGuessGame';
-import { LudoGame } from './components/games/LudoGame';
-import { SnakesAndLaddersGame } from './components/games/SnakesAndLaddersGame';
-import { TriviaQuizGame } from './components/games/TriviaQuizGame';
-import { TypingTestGame } from './components/games/TypingTestGame';
-import { ReactionTimeGame } from './components/games/ReactionTimeGame';
-import { BubbleShooterGame } from './components/games/BubbleShooterGame';
-import { ArcheryTargetGame } from './components/games/ArcheryTargetGame';
+// Game components are lazy-loaded so each game ships in its own chunk.
+// If a chunk is missing (an open tab after a new deploy), reload once to pick up the new build.
+function lazyGame<K extends string>(
+  load: () => Promise<Record<K, React.ComponentType<any>>>,
+  name: K
+) {
+  return lazy(() =>
+    load()
+      .then((m) => {
+        sessionStorage.removeItem('gv-chunk-reload');
+        return { default: m[name] };
+      })
+      .catch((err) => {
+        if (!sessionStorage.getItem('gv-chunk-reload')) {
+          sessionStorage.setItem('gv-chunk-reload', '1');
+          window.location.reload();
+        }
+        throw err;
+      })
+  );
+}
+
+const SnakeGame = lazyGame(() => import('./components/games/SnakeGame'), 'SnakeGame');
+const Game2048 = lazyGame(() => import('./components/games/Game2048'), 'Game2048');
+const TicTacToeGame = lazyGame(() => import('./components/games/TicTacToeGame'), 'TicTacToeGame');
+const ConnectFourGame = lazyGame(() => import('./components/games/ConnectFourGame'), 'ConnectFourGame');
+const ChessGame = lazyGame(() => import('./components/games/ChessGame'), 'ChessGame');
+const CheckersGame = lazyGame(() => import('./components/games/CheckersGame'), 'CheckersGame');
+const MemoryMatchGame = lazyGame(() => import('./components/games/MemoryMatchGame'), 'MemoryMatchGame');
+const WhackAMoleGame = lazyGame(() => import('./components/games/WhackAMoleGame'), 'WhackAMoleGame');
+const WordGuessGame = lazyGame(() => import('./components/games/WordGuessGame'), 'WordGuessGame');
+const HangmanGame = lazyGame(() => import('./components/games/HangmanGame'), 'HangmanGame');
+const SudokuGame = lazyGame(() => import('./components/games/SudokuGame'), 'SudokuGame');
+const RockPaperScissorsGame = lazyGame(() => import('./components/games/RockPaperScissorsGame'), 'RockPaperScissorsGame');
+const NumberGuessGame = lazyGame(() => import('./components/games/NumberGuessGame'), 'NumberGuessGame');
+const LudoGame = lazyGame(() => import('./components/games/LudoGame'), 'LudoGame');
+const SnakesAndLaddersGame = lazyGame(() => import('./components/games/SnakesAndLaddersGame'), 'SnakesAndLaddersGame');
+const TriviaQuizGame = lazyGame(() => import('./components/games/TriviaQuizGame'), 'TriviaQuizGame');
+const TypingTestGame = lazyGame(() => import('./components/games/TypingTestGame'), 'TypingTestGame');
+const ReactionTimeGame = lazyGame(() => import('./components/games/ReactionTimeGame'), 'ReactionTimeGame');
+const BubbleShooterGame = lazyGame(() => import('./components/games/BubbleShooterGame'), 'BubbleShooterGame');
+const ArcheryTargetGame = lazyGame(() => import('./components/games/ArcheryTargetGame'), 'ArcheryTargetGame');
 
 export default function App() {
   const [activeGame, setActiveGame] = useState<GameItem | null>(null);
@@ -251,7 +272,9 @@ export default function App() {
       {/* Sync, offline queue and activity tracking continue silently in the background. */}
       {activeGame ? (
         <>
-          {renderGameContent()}
+          <Suspense fallback={<div className="flex flex-col min-h-screen gv-game-shell" aria-busy="true" />}>
+            {renderGameContent()}
+          </Suspense>
           <GameInstructions gameId={activeGame.id} gameName={activeGame.name} />
         </>
       ) : (

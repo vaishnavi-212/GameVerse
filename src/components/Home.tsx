@@ -8,7 +8,7 @@ import {
   Leaf, Moon, Coffee, Zap, Users, Brain, Grid3X3, Send, ShieldCheck,
   Compass, Library, UserRound, ArrowRight, Shuffle, Timer, PartyPopper,
   Rocket, Cloud, Target, Puzzle, Crown, CheckCircle2, Filter, SlidersHorizontal,
-  Gamepad, CircleHelp, Swords, Gem, Award, History
+  Gamepad, Swords, Gem, Award, History
 } from 'lucide-react';
 
 interface HomeProps {
@@ -374,7 +374,5 @@ const GameCard:React.FC<{game:GameItem;index:number;favorite:boolean;onFavorite:
 const MiniGameCard:React.FC<{game:GameItem;score:number;onPlay:()=>void}>=({game,score,onPlay})=>{const p=paletteFor(game.id);return <button onClick={onPlay} className="gv-mini-card" style={{'--p':p.primary,'--s':p.secondary,'--a':p.accent} as React.CSSProperties}><IconHelper name={game.icon} className="w-7 h-7"/><div><strong>{game.title}</strong><span>BEST: {score} • {game.difficulty.toUpperCase()}</span></div><Play size={18}/></button>};
 const DiscoverBlock:React.FC<{icon:React.ReactNode;title:string;items:string[];active:string;onChoose:(value:string)=>void}>=({icon,title,items,active,onChoose})=><article className="gv-discover-block"><div>{icon}<h3>{title}</h3></div><div className="gv-discover-pills">{items.map(i=><button key={i} type="button" aria-pressed={active===i} className={active===i?'active':''} onClick={()=>{onChoose(i);sound.playTap();}}>{i}</button>)}</div></article>;
 const StatCard:React.FC<{icon:React.ReactNode;label:string;value:string;note:string}>=({icon,label,value,note})=><article className="gv-stat-card"><div>{icon}<span>{label}</span></div><strong>{value}</strong><small>{note}</small></article>;
-const BadgeVaultCard:React.FC<{unlocked:boolean;icon:React.ReactNode;title:string;text:string;color:string}>=({unlocked,icon,title,text,color})=><article className={`gv-vault-badge ${unlocked?'unlocked':'locked'} gv-vault-${color}`}><div className="gv-vault-badge-icon">{icon}</div><div><strong>{title}</strong><span>{text}</span></div><div className="gv-vault-status">{unlocked?<CheckCircle2/>:<span>LOCKED</span>}</div></article>;
-const Achievement:React.FC<{unlocked:boolean;icon:React.ReactNode;title:string}>=({unlocked,icon,title})=><div className={`gv-achievement ${unlocked?'unlocked':''}`}>{icon}<span>{title}</span>{unlocked?<CheckCircle2/>:<CircleHelp/>}</div>;
 const Philosophy:React.FC<{n:string;icon:React.ReactNode;title:string;text:string}>=({n,icon,title,text})=><article><b>{n}</b><div>{icon}</div><h3>{title}</h3><p>{text}</p></article>;
 const SiteFooter:React.FC<{navigate:(p:Page)=>void}>=({navigate})=><footer className="gv-footer"><div className="gv-footer-cloud">☁</div><p>Play what the <em>moment</em> feels like.</p><span>OFFLINE-READY • NO ADS • NO ACCOUNT • JUST PLAY</span><button onClick={()=>navigate('home')}>BACK TO TOP <ArrowRight/></button></footer>;

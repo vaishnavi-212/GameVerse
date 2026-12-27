@@ -2,6 +2,7 @@ import React, { useEffect } from 'react';
 import confetti from 'canvas-confetti';
 import { Trophy, RotateCcw, Home, Star, Frown, Sparkles } from 'lucide-react';
 import { sound } from '../../utils/audio';
+import { useGameSession } from './GameSessionContext';
 
 interface GameOverModalProps {
   isOpen: boolean;
@@ -28,6 +29,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
   onHome,
   transparentBackdrop = false,
 }) => {
+  const session = useGameSession();
   useEffect(() => {
     if (isOpen) {
       if (isWin) {
@@ -113,6 +115,7 @@ export const GameOverModal: React.FC<GameOverModalProps> = ({
           <button
             onClick={() => {
               sound.playClick();
+              session.onRestart();
               onPlayAgain();
             }}
             className="w-full py-3 px-4 gv-gameover-primary font-bold rounded-xl shadow-lg shadow-indigo-600/20 flex items-center justify-center gap-2 transition-all transform active:scale-95 cursor-pointer text-sm"

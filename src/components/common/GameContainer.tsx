@@ -3,6 +3,7 @@ import { GameItem } from '../../types';
 import { ChevronLeft, RotateCcw, Volume2, VolumeX, Star, Pause, Play } from 'lucide-react';
 import { IconHelper } from './IconHelper';
 import { sound } from '../../utils/audio';
+import { useGameSession } from './GameSessionContext';
 
 interface GameContainerProps {
   game: GameItem;
@@ -31,6 +32,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
   children,
   extraHeaderControls,
 }) => {
+  const session = useGameSession();
   return (
     <div className="flex flex-col min-h-screen gv-game-shell font-sans antialiased selection:bg-indigo-500 selection:text-white">
       {/* Top Game Bar */}
@@ -70,7 +72,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
         <div className="gv-game-header-utility">
           <div className="gv-game-header-scores flex items-center gap-2 sm:gap-3">
             {score !== undefined && (
-              <div className="py-1.5 px-3 sm:px-4 rounded-2xl gv-score-box text-center">
+              <div className="py-1.5 px-3 sm:px-4 rounded-2xl gv-score-box text-center" aria-live="polite" aria-atomic="true">
                 <span className="text-[9px] text-white/40 block font-bold leading-none mb-0.5 tracking-wider uppercase font-mono">
                   SCORE
                 </span>
@@ -78,7 +80,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
               </div>
             )}
             {highScore !== undefined && (
-              <div className="hidden xs:block py-1.5 px-3 sm:px-4 rounded-2xl gv-score-box gv-best-box text-center">
+              <div className="hidden xs:block py-1.5 px-3 sm:px-4 rounded-2xl gv-score-box gv-best-box text-center" aria-live="polite" aria-atomic="true">
                 <span className="text-[9px] gv-accent-text flex items-center justify-center gap-0.5 font-bold leading-none mb-0.5 tracking-wider uppercase font-mono">
                   <Star className="w-2.5 h-2.5 fill-amber-400 gv-accent-text" /> BEST
                 </span>
@@ -101,7 +103,7 @@ export const GameContainer: React.FC<GameContainerProps> = ({
             )}
             {onRestart && (
               <button
-                onClick={() => { sound.playClick(); onRestart(); }}
+                onClick={() => { sound.playClick(); session.onRestart(); onRestart(); }}
                 title="Restart Game"
                 className="w-9 h-9 sm:w-10 sm:h-10 rounded-full gv-game-control transition-colors flex items-center justify-center cursor-pointer"
               >
